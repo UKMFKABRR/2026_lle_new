@@ -1,6 +1,6 @@
 # 2026_lle_new: UKM lower limb exoskeleton (LLE) on ROS 2 Humble
 
-ROS 2 Humble port of Karrar's ROS 1 (Noetic) LLE workspace, with a ros2_control hardware
+ROS 2 Humble port of ROS 1 (Noetic) LLE workspace, with a ros2_control hardware
 interface for the real rig: **4 x maxon EC 90 flat (24 V) motors driven by 4 x maxon EPOS4**
 (hip and knee of each leg).
 
