@@ -37,6 +37,21 @@ def test_expands(hardware):
         assert knee_r['port_name'] == 'USB0' and knee_r['node_id'] == '1'
         assert float(knee_r['torque_constant']) == pytest.approx(0.0712)
         assert knee_r['pole_pairs'] == '11'
+        # default gain set: identified (thesis) knee gains, FF = B/kt and J/kt
+        assert params['gain_set'] == 'identified_unloaded'
+        assert float(knee_r['position_p_gain']) == pytest.approx(127.64)
+        assert float(knee_r['position_ff_velocity_gain']) == pytest.approx(3.7675e-3 / 0.0712)
+        hip_l = {p.get('name'): p.text for p in rc.find("joint[@name='j_hip_l']").findall('param')}
+        assert float(hip_l['position_p_gain']) == pytest.approx(140.69)
+
+
+def test_gain_set_override():
+    out = subprocess.run(['xacro', XACRO, 'hardware:=mock', f'hardware_config:={HW}',
+                          'gain_set:=baseline'], check=True, capture_output=True, text=True).stdout
+    rc = ET.fromstring(out).find('ros2_control')
+    knee = {p.get('name'): p.text for p in rc.find("joint[@name='j_knee_r']").findall('param')}
+    assert float(knee['position_p_gain']) == pytest.approx(8.946315)
+    assert float(knee['position_ff_acceleration_gain']) == pytest.approx(4.037e-3, rel=1e-3)
 
 
 def test_meshes_exist():

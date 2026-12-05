@@ -40,7 +40,9 @@ struct MotorConfig
   int pole_pairs = 11;
   double terminal_resistance = 0.216;           // Ohm
   double terminal_inductance = 0.000232;        // H
-  double rotor_inertia = 2.875e-4;              // kg m^2
+  double rotor_inertia = 2.875e-4;              // kg m^2, datasheet
+  double inertia = 2.875e-4;                    // kg m^2, identified (motor side)
+  double viscous_friction = 1.41131e-4;         // N m s/rad, identified (motor side)
   double current_p_gain = 0.4277;               // V/A
   double current_i_gain = 824.005;              // V/(A s)
   double position_p_gain = 8.946315;            // A/rad
@@ -143,6 +145,7 @@ private:
   uint32_t timeout_ms_ = 500;
   PositionMode position_mode_ = PositionMode::PPM;
   bool configure_motor_ = true;
+  std::string gain_set_;
   bool read_current_ = true;
   int consecutive_errors_ = 0;
 };

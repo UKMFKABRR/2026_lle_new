@@ -20,7 +20,7 @@ from std_srvs.srv import Trigger
 from lle_msgs.msg import MotorEncoder
 from lle_msgs.srv import AmountTrigger
 
-from lle_driver.motor_driver import DEFAULT_MOTOR, MotorDriver
+from lle_driver.motor_driver import DEFAULT_MOTOR, fpid_gains, MotorDriver
 
 
 class MotorDriverROSWrapper(Node):
@@ -33,6 +33,16 @@ class MotorDriverROSWrapper(Node):
         node_id = self.declare_parameter('node_id', 1).value
         rate = self.declare_parameter('publish_rate', 20.0).value
         motor = {k: self.declare_parameter(f'motor.{k}', v).value for k, v in DEFAULT_MOTOR.items()}
+        # EPOS4 position-loop gains: gain set x joint type, each value overridable as motor.<name>
+        gain_set = self.declare_parameter('gain_set', 'identified_unloaded').value
+        joint_type = self.declare_parameter('joint_type', 'knee').value
+        for k, v in fpid_gains(gain_set, joint_type, motor['torque_constant']).items():
+            motor[k] = self.declare_parameter(f'motor.{k}', v).value
+        self.get_logger().info(
+            f"FPID gain set '{gain_set}' ({joint_type}): P {motor['position_p_gain']:.4g} A/rad, "
+            f"I {motor['position_i_gain']:.4g}, D {motor['position_d_gain']:.4g}, "
+            f"FFv {motor['position_ff_velocity_gain']:.4g}, "
+            f"FFa {motor['position_ff_acceleration_gain']:.4g}")
 
         self.motor = MotorDriver(
             port_name, baudrate, timeout, node_id, self.get_logger(),
@@ -42,7 +52,7 @@ class MotorDriverROSWrapper(Node):
             protocol_stack_name=self.declare_parameter('protocol_stack_name', 'MAXON SERIAL V2').value,
             interface_name=self.declare_parameter('interface_name', 'USB').value,
             encoder_counts_per_rev=self.declare_parameter('encoder_counts_per_rev', 2048).value,
-            gear_ratio=self.declare_parameter('gear_ratio', 1.0).value,
+            gear_ratio=self.declare_parameter('gear_ratio', 100.0).value,
             motor=motor,
             configure_motor=self.declare_parameter('configure_motor', True).value)
 

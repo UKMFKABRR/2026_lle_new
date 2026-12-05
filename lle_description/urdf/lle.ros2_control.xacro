@@ -13,14 +13,17 @@
 -->
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro">
 
-  <xacro:macro name="lle_ros2_control" params="hardware hardware_config controllers_file">
+  <xacro:macro name="lle_ros2_control" params="hardware hardware_config controllers_file gain_set:=''">
     <xacro:property name="cfg" value="${xacro.load_yaml(hardware_config)}"/>
     <xacro:property name="hw" value="${cfg['hardware']}"/>
     <xacro:property name="motor" value="${cfg['motor']}"/>
     <xacro:property name="joints" value="${cfg['joints']}"/>
+    <xacro:property name="gain_set_name" value="${gain_set if gain_set else hw['gain_set']}"/>
+    <xacro:property name="gains" value="${cfg['gain_sets'][gain_set_name]}"/>
 
     <xacro:macro name="lle_hw_joint" params="name">
       <xacro:property name="j" value="${joints[name]}"/>
+      <xacro:property name="g" value="${gains[j['type']]}"/>
       <joint name="${name}">
         <command_interface name="position">
           <param name="min">${j['min_position']}</param>
@@ -55,11 +58,14 @@
           <param name="terminal_inductance">${motor['terminal_inductance']}</param>
           <param name="current_p_gain">${motor['current_p_gain']}</param>
           <param name="current_i_gain">${motor['current_i_gain']}</param>
-          <param name="position_p_gain">${motor['position_p_gain']}</param>
-          <param name="position_i_gain">${motor['position_i_gain']}</param>
-          <param name="position_d_gain">${motor['position_d_gain']}</param>
-          <param name="position_ff_velocity_gain">${motor['position_ff_velocity_gain']}</param>
-          <param name="position_ff_acceleration_gain">${motor['position_ff_acceleration_gain']}</param>
+          <!-- FPID gain set hardware.gain_set, joint type j['type'] -->
+          <param name="inertia">${g['inertia']}</param>
+          <param name="viscous_friction">${g['viscous_friction']}</param>
+          <param name="position_p_gain">${g['p']}</param>
+          <param name="position_i_gain">${g['i']}</param>
+          <param name="position_d_gain">${g['d']}</param>
+          <param name="position_ff_velocity_gain">${g['viscous_friction'] / motor['torque_constant']}</param>
+          <param name="position_ff_acceleration_gain">${g['inertia'] / motor['torque_constant']}</param>
           <param name="profile_velocity_rpm">${motor['profile_velocity_rpm']}</param>
           <param name="profile_acceleration_rpm_s">${motor['profile_acceleration_rpm_s']}</param>
         </xacro:if>
@@ -81,6 +87,7 @@
           <param name="baudrate">${hw['baudrate']}</param>
           <param name="timeout_ms">${hw['timeout_ms']}</param>
           <param name="position_mode">${hw['position_mode']}</param>
+          <param name="gain_set">${gain_set_name}</param>
           <param name="configure_motor">${'true' if hw['configure_motor'] else 'false'}</param>
           <param name="read_current">${'true' if hw['read_current'] else 'false'}</param>
         </xacro:unless>

@@ -19,9 +19,11 @@ class JointTrajectoryPublisher(Node):
         self.rate = self.declare_parameter('rate', 10.0).value
         self.frequency = self.declare_parameter('frequency', 0.05).value
         self.amplitude = self.declare_parameter('amplitude', 0.5).value
-        self.max_velocity = self.declare_parameter('max_velocity', 5.0).value          # rad/s
-        self.max_acceleration = self.declare_parameter('max_acceleration', 20.0).value  # rad/s^2
-        self.max_deceleration = self.declare_parameter('max_deceleration', 20.0).value  # rad/s^2
+        # Joint side. ROS 1 used 5 rad/s and 20 rad/s^2 with no gearbox (motor side); with the
+        # 100:1 harmonic drive those would be far too fast for a wearer.
+        self.max_velocity = self.declare_parameter('max_velocity', 1.0).value          # rad/s
+        self.max_acceleration = self.declare_parameter('max_acceleration', 5.0).value   # rad/s^2
+        self.max_deceleration = self.declare_parameter('max_deceleration', 5.0).value   # rad/s^2
         self.pub = self.create_publisher(Float64MultiArray, f'/{joint}/command_trajectory', 10)
         self.t = 0.0
         self.create_timer(1.0 / self.rate, self.tick)

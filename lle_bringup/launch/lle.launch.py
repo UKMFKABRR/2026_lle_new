@@ -33,8 +33,9 @@ def spawners(context, *args, **kwargs):
                arguments=['joint_state_broadcaster'] + timeout)
     main = Node(package='controller_manager', executable='spawner', output='screen',
                 arguments=[active] + timeout)
+    # One spawner for all inactive controllers: parallel spawners race in the controller manager
     others = [Node(package='controller_manager', executable='spawner', output='screen',
-                   arguments=[c, '--inactive'] + timeout) for c in CONTROLLERS if c != active]
+                   arguments=[c for c in CONTROLLERS if c != active] + ['--inactive'] + timeout)]
 
     walker_name = LaunchConfiguration('walker').perform(context)
     after_main = list(others)
@@ -69,13 +70,17 @@ def generate_launch_description():
         DeclareLaunchArgument('walker', default_value='none',
                               description='none, walker (CPG) or lle_walker (sine)'),
         DeclareLaunchArgument('rviz', default_value='false'),
+        DeclareLaunchArgument('gain_set', default_value='',
+                              description='EPOS4 FPID gains: identified_unloaded, '
+                              'identified_loaded or baseline (default: from hardware_config)'),
     ]
 
     robot_description = {'robot_description': ParameterValue(Command([
         FindExecutable(name='xacro'), ' ',
         PathJoinSubstitution([description_share, 'urdf', 'lle.urdf.xacro']),
         ' hardware:=', LaunchConfiguration('hardware'),
-        ' hardware_config:=', LaunchConfiguration('hardware_config')]), value_type=str)}
+        ' hardware_config:=', LaunchConfiguration('hardware_config'),
+        ' gain_set:="', LaunchConfiguration('gain_set'), '"']), value_type=str)}
 
     control_node = Node(
         package='controller_manager', executable='ros2_control_node', output='screen',

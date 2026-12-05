@@ -100,6 +100,7 @@ class MotorDriver:
         # rad/s (joint) <-> rpm (motor)
         self.rpm_per_rad_s = 60.0 * gear_ratio / (2 * math.pi)
         self.motor = dict(DEFAULT_MOTOR)
+        self.motor.update(fpid_gains('baseline', 'knee', DEFAULT_MOTOR['torque_constant']))
         self.motor.update(motor or {})
 
         self.epos, self.library_path = load_library(sim_library_path() if mock else library_path)
@@ -294,11 +295,44 @@ DEFAULT_MOTOR = {
     'terminal_inductance': 0.000232,
     'current_p_gain': 427.700e-3,
     'current_i_gain': 824.005,
-    'position_p_gain': 8946.315e-3,
-    'position_i_gain': 20472.968e-3,
-    'position_d_gain': 325.781e-3,
-    'position_ff_velocity_gain': 1.9820e-3,
-    'position_ff_acceleration_gain': 4.037e-3,
     'profile_velocity_rpm': 1000,
     'profile_acceleration_rpm_s': 10000,
 }
+
+# EPOS4 position-loop (FPID) gains per joint type, motor side. Same table as gain_sets in
+# lle_description/config/lle_hardware.yaml: J [kg m^2], B [N m s/rad], P [A/rad],
+# I [A/(rad s)], D [A s/rad]. identified_*: K. H. Al-Waeli, "Optimization of ANN-FPID hybrid
+# controller for enhanced performance of lower limb exoskeleton" (neural-based Taguchi-Monte
+# Carlo identification of J and B, ANN re-tuned gains). baseline: the ROS 1 driver values.
+GAIN_SETS = {
+    'identified_unloaded': {
+        'hip': dict(inertia=3.6102e-4, viscous_friction=3.6097e-3, p=140.69, i=8.5495, d=3.4056),
+        'knee': dict(inertia=3.9690e-4, viscous_friction=3.7675e-3, p=127.64, i=10.23, d=0.66763),
+    },
+    'identified_loaded': {
+        'hip': dict(inertia=2.0741e-4, viscous_friction=4.4406e-3, p=114.54, i=5.5405, d=1.0234),
+        'knee': dict(inertia=2.4986e-4, viscous_friction=4.0575e-3, p=124.52, i=9.9012, d=1.4048),
+    },
+    'baseline': {
+        'hip': dict(inertia=2.875e-4, viscous_friction=1.41131e-4, p=8.946315, i=20.472968,
+                    d=0.325781),
+        'knee': dict(inertia=2.875e-4, viscous_friction=1.41131e-4, p=8.946315, i=20.472968,
+                     d=0.325781),
+    },
+}
+
+
+def fpid_gains(gain_set='identified_unloaded', joint_type='knee', torque_constant=0.0712):
+    """EPOS4 position-loop gains; feed-forward as in model_motor.m (B/kt and J/kt)."""
+    try:
+        g = GAIN_SETS[gain_set][joint_type]
+    except KeyError:
+        raise ValueError(f"unknown gain set '{gain_set}' / joint type '{joint_type}'; "
+                         f'gain sets: {list(GAIN_SETS)}, joint types: hip, knee') from None
+    return {
+        'position_p_gain': g['p'],
+        'position_i_gain': g['i'],
+        'position_d_gain': g['d'],
+        'position_ff_velocity_gain': g['viscous_friction'] / torque_constant,
+        'position_ff_acceleration_gain': g['inertia'] / torque_constant,
+    }

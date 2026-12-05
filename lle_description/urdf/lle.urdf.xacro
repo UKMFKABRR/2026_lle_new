@@ -10,12 +10,14 @@
     hardware          mock | epos4 | gazebo    which ros2_control hardware plugin to load
     hardware_config   YAML file with the EPOS4/EC 90 flat parameters (epos4 and mock only)
     controllers_file  ros2_control controller YAML (gazebo only, passed to the gz plugin)
+    gain_set          EPOS4 FPID gain set; empty = hardware.gain_set from hardware_config
 -->
 <robot name="lle" xmlns:xacro="http://www.ros.org/wiki/xacro">
 
   <xacro:arg name="hardware" default="mock"/>
   <xacro:arg name="hardware_config" default="$(find lle_description)/config/lle_hardware.yaml"/>
   <xacro:arg name="controllers_file" default=""/>
+  <xacro:arg name="gain_set" default=""/>
 
   <material name="gray">
     <color rgba="0.75294 0.75294 0.75294 1"/>
@@ -135,5 +137,6 @@
   <xacro:include filename="$(find lle_description)/urdf/lle.ros2_control.xacro"/>
   <xacro:lle_ros2_control hardware="$(arg hardware)"
                           hardware_config="$(arg hardware_config)"
-                          controllers_file="$(arg controllers_file)"/>
+                          controllers_file="$(arg controllers_file)"
+                          gain_set="$(arg gain_set)"/>
 </robot>

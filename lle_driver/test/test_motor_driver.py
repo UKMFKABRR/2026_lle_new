@@ -50,3 +50,17 @@ def test_gear_ratio_scaling():
     assert drv.rad_to_inc(2 * math.pi) == 204800
     assert drv.rad_s_to_rpm(2 * math.pi) == 6000
     drv.close_device()
+
+
+def test_fpid_gain_sets_from_thesis():
+    from lle_driver.motor_driver import fpid_gains
+    g = fpid_gains('identified_unloaded', 'knee', 0.0712)
+    assert g['position_p_gain'] == 127.64 and g['position_d_gain'] == 0.66763
+    assert g['position_ff_velocity_gain'] == pytest.approx(3.7675e-3 / 0.0712)
+    assert g['position_ff_acceleration_gain'] == pytest.approx(3.9690e-4 / 0.0712)
+    # baseline reproduces the ROS 1 driver's feed-forward gains
+    b = fpid_gains('baseline', 'hip', 0.0712)
+    assert b['position_ff_velocity_gain'] == pytest.approx(1.9820e-3, rel=1e-3)
+    assert b['position_ff_acceleration_gain'] == pytest.approx(4.037e-3, rel=1e-3)
+    with pytest.raises(ValueError):
+        fpid_gains('nope', 'knee')

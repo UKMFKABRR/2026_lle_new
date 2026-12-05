@@ -66,13 +66,16 @@ def wait_for(predicate, node, timeout):
 
 def test_mock_bringup_moves_joints(launch):
     node, _ = launch
-    assert wait_for(lambda: controller_states(node).get('position_controller') == 'active',
-                    node, 60.0), controller_states(node)
-    states = controller_states(node)
-    assert states['joint_state_broadcaster'] == 'active'
-    assert wait_for(lambda: states.update(controller_states(node)) or
-                    (states.get('trajectory_controller') == 'inactive' and
-                     states.get('effort_controller') == 'inactive'), node, 30.0), states
+    expected = {'joint_state_broadcaster': 'active', 'position_controller': 'active',
+                'trajectory_controller': 'inactive', 'effort_controller': 'inactive'}
+    states = {}
+
+    def all_spawned():
+        states.clear()
+        states.update(controller_states(node))
+        return states == expected
+
+    assert wait_for(all_spawned, node, 60.0), states
 
     js = {}
     node.create_subscription(JointState, '/joint_states',

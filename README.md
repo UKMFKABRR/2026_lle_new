@@ -32,6 +32,12 @@ source install/setup.bash
 
 ### maxon EPOS Command Library (real hardware only)
 
+The thesis rig ran on a Raspberry Pi 4B (Ubuntu 22.04 arm64 works with Humble). On arm64 the
+library is `/opt/EposCmdLib_6.8.1.0/lib/v8/libEposCmd.so.6.8.1.0`; the driver falls back to it
+automatically if `library_path` (x86_64 by default) does not exist. A Pi 4B has 4 USB ports,
+one per EPOS4.
+
+
 Install the **EPOS Command Library for Linux** (EPOS_Linux_Library, tested layout 6.8.1.0) from
 maxon with its `install.sh`. It installs to `/opt/EposCmdLib_6.8.1.0`, links
 `/usr/lib/libEposCmd.so` and installs the udev rule `99-epos4.rules`. The library is loaded at
@@ -109,18 +115,50 @@ ros2 launch lle_bringup lle_gazebo.launch.py       # Gazebo Fortress + gz_ros2_c
   communication errors put the hardware in error.
 * `hardware:=mock` runs the same plugin without any library or USB.
 
+### Controller gains from the thesis (ANN-FPID)
+
+The EPOS4 position loop is the feed-forward PID (FPID) of K. H. Al-Waeli, *Optimization of
+ANN-FPID hybrid controller for enhanced performance of lower limb exoskeleton* (UKM). Rotor-side
+inertia J and viscous friction B were identified per joint with the neural-based
+Taguchi-Monte Carlo method, and the PID gains re-tuned with the ANN (GD, SCG, LM training). The
+ANN runs offline in MATLAB; ROS uses its resulting gains. Feed-forward gains are B/kt
+(velocity) and J/kt (acceleration), as in `model_motor.m`.
+
+| Gain set | Joint | J (kg m2) | B (N m s/rad) | P (A/rad) | I (A/(rad s)) | D (A s/rad) |
+|---|---|---|---|---|---|---|
+| `identified_unloaded` (default) | hip | 3.6102e-4 | 3.6097e-3 | 140.69 | 8.5495 | 3.4056 |
+| | knee | 3.9690e-4 | 3.7675e-3 | 127.64 | 10.23 | 0.66763 |
+| `identified_loaded` (+1.8 kg) | hip | 2.0741e-4 | 4.4406e-3 | 114.54 | 5.5405 | 1.0234 |
+| | knee | 2.4986e-4 | 4.0575e-3 | 124.52 | 9.9012 | 1.4048 |
+| `baseline` (ROS 1 driver) | both | 2.875e-4 | 1.4113e-4 | 8.9463 | 20.473 | 0.32578 |
+
+```bash
+ros2 launch lle_bringup lle.launch.py hardware:=epos4 gain_set:=identified_loaded
+ros2 launch lle_bringup single_joint.launch.py joint_type:=hip gain_set:=baseline
+```
+
+The table lives in `gain_sets` of `lle_description/config/lle_hardware.yaml` (and
+`GAIN_SETS` in `lle_driver/motor_driver.py`). The mock hardware uses the same J and B. Gains can
+still be changed live on a driver node through the `fpid_tuner` topic, as in ROS 1.
+
 ### EC 90 flat parameters (`lle_description/config/lle_hardware.yaml`)
 
 EC 90 flat, 24 V, 220 W winding (maxon 607942/607946), as used in the ROS 1 driver and
 `model_motor.m`: torque constant 71.2 mNm/A, 0.216 Ohm, 0.232 mH, 11 pole pairs, 27.7 s winding
-thermal time constant, 2875 g cm2 rotor inertia; nominal current limited to 5 A (datasheet
-9.5 A), output current limit 15 A; encoder 512 CPT (2048 inc/rev); gains from the Simulink
-tuning.
+thermal time constant, 2875 g cm2 rotor inertia; current limits 5 A continuous / 15 A peak,
+set by the EPOS4 50/5 drives (motor datasheet nominal 9.5 A) (about 107 Nm at the joint through 100:1); encoder 512 CPT
+(2048 inc/rev); gains from the Simulink tuning.
 
 ## Still to verify on the real rig
 
-* **Gear ratio.** The ROS 1 driver used no reduction (`gear_ratio: 1.0`). If the joints have a
-  gearbox, set it, otherwise positions, speeds and torques are scaled wrongly.
+* **Gear ratio.** The joints use harmonic drives (50:1 to 100:1); `gear_ratio` is set to 100.
+  Confirm the exact ratio. If the real one is smaller, the joints move less than commanded. The
+  harmonic drives are not backdrivable, so a disabled drive holds the joint and it cannot be moved
+  by hand.
+* EPOS4 gains: the thesis gains (default `identified_unloaded`) are much stiffer than the ROS 1
+  values (P 128-141 vs 8.9 A/rad) and were identified on the motor test rig. Start with the leg
+  unloaded and low speeds, and fall back to `gain_set:=baseline` if the joint oscillates; retune
+  with the harmonic drive and the leg attached.
 * USB port order (`USB0`...`USB3` follow enumeration order), node IDs, `direction` and
   `position_offset` of every joint, and the software limits for the wearer.
 * Encoder resolution (512 CPT assumed) and the 5 A / 15 A current limits.

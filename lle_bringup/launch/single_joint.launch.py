@@ -22,6 +22,9 @@ def generate_launch_description():
         DeclareLaunchArgument('node_id', default_value='2'),
         DeclareLaunchArgument('timeout', default_value='500'),
         DeclareLaunchArgument('mock', default_value='false'),
+        DeclareLaunchArgument('joint_type', default_value='knee', description='hip or knee'),
+        DeclareLaunchArgument('gain_set', default_value='identified_unloaded',
+                              description='identified_unloaded, identified_loaded or baseline'),
         DeclareLaunchArgument('rqt', default_value='true'),
         DeclareLaunchArgument('perspective', default_value=PathJoinSubstitution(
             [share, 'config', 'right_knee.perspective'])),
@@ -34,5 +37,7 @@ def generate_launch_description():
                  'port_name': LaunchConfiguration('port_name'),
                  'node_id': ParameterValue(LaunchConfiguration('node_id'), value_type=int),
                  'timeout': ParameterValue(LaunchConfiguration('timeout'), value_type=int),
-                 'mock': ParameterValue(LaunchConfiguration('mock'), value_type=bool)}]),
+                 'mock': ParameterValue(LaunchConfiguration('mock'), value_type=bool),
+                 'joint_type': LaunchConfiguration('joint_type'),
+                 'gain_set': LaunchConfiguration('gain_set')}]),
     ])

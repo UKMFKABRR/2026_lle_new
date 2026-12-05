@@ -62,6 +62,7 @@ CallbackReturn Epos4SystemHardware::on_init(const hardware_interface::HardwareIn
     baudrate_ = static_cast<uint32_t>(get_double(hp, "baudrate", baudrate_));
     timeout_ms_ = static_cast<uint32_t>(get_double(hp, "timeout_ms", timeout_ms_));
     configure_motor_ = to_bool(get_param(hp, "configure_motor", "true"));
+    gain_set_ = get_param(hp, "gain_set", "");
     read_current_ = to_bool(get_param(hp, "read_current", "true"));
     const std::string pm = get_param(hp, "position_mode", "ppm");
     if (pm == "ppm") {
@@ -152,6 +153,8 @@ CallbackReturn Epos4SystemHardware::on_init(const hardware_interface::HardwareIn
       m.terminal_resistance = get_double(p, "terminal_resistance", m.terminal_resistance);
       m.terminal_inductance = get_double(p, "terminal_inductance", m.terminal_inductance);
       m.rotor_inertia = get_double(p, "rotor_inertia", m.rotor_inertia);
+      m.inertia = get_double(p, "inertia", m.rotor_inertia);
+      m.viscous_friction = get_double(p, "viscous_friction", m.viscous_friction);
       m.current_p_gain = get_double(p, "current_p_gain", m.current_p_gain);
       m.current_i_gain = get_double(p, "current_i_gain", m.current_i_gain);
       m.position_p_gain = get_double(p, "position_p_gain", m.position_p_gain);
@@ -174,9 +177,9 @@ CallbackReturn Epos4SystemHardware::on_init(const hardware_interface::HardwareIn
   }
 
   RCLCPP_INFO(
-    logger_, "%zu EPOS4 axes, %s, position mode %s", axes_.size(),
+    logger_, "%zu EPOS4 axes, %s, position mode %s, gain set '%s'", axes_.size(),
     mock_ ? "MOCK hardware (no EPOS4 is used)" : "real hardware",
-    position_mode_ == PositionMode::PPM ? "PPM" : "CSP");
+    position_mode_ == PositionMode::PPM ? "PPM" : "CSP", gain_set_.c_str());
   return CallbackReturn::SUCCESS;
 }
 
@@ -501,8 +504,9 @@ void Epos4SystemHardware::simulate_axis(JointAxis & a, double dt)
   const double prev = a.sim_position;
   if (a.mode == CommandMode::EFFORT) {
     const double gr = a.scaling.gear_ratio;
-    const double inertia = a.motor.rotor_inertia * gr * gr + 0.02;  // + thigh/shank (kg m^2)
-    const double damping = 0.05 + 141.13e-6 * gr * gr;              // Nm s/rad
+    // identified motor-side J and B reflected through the gear, + thigh/shank
+    const double inertia = a.motor.inertia * gr * gr + 0.02;          // kg m^2
+    const double damping = a.motor.viscous_friction * gr * gr + 0.05;  // N m s/rad
     const double tau = a.scaling.current_ma_to_joint_nm(static_cast<int32_t>(a.sim_current_ma));
     a.sim_velocity += (tau - damping * a.sim_velocity) / inertia * dt;
     a.sim_position += a.sim_velocity * dt;
@@ -636,8 +640,10 @@ bool Epos4SystemHardware::configure_drive(JointAxis & a)
   if (ok) {
     RCLCPP_INFO(
       logger_, "%s: wrote EC 90 flat motor data (Inom %.0f mA, Imax %.0f mA, %d pole pairs, "
-      "kt %.4f Nm/A) and controller gains", a.name.c_str(), m.nominal_current_ma,
-      m.max_output_current_ma, m.pole_pairs, a.scaling.torque_constant);
+      "kt %.4f Nm/A) and FPID gains '%s' (P %.4g A/rad, I %.4g, D %.4g, FFv %.4g, FFa %.4g)",
+      a.name.c_str(), m.nominal_current_ma, m.max_output_current_ma, m.pole_pairs,
+      a.scaling.torque_constant, gain_set_.c_str(), m.position_p_gain, m.position_i_gain,
+      m.position_d_gain, m.position_ff_velocity_gain, m.position_ff_acceleration_gain);
   }
   return ok;
 }
