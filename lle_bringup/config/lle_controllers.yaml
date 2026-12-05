@@ -1,0 +1,60 @@
+# ros2_control controllers for the LLE (ROS 2 Humble).
+#
+# ROS 1 (lle_bringup/config/lle_control_params.yaml) used one effort_controllers/
+# JointPositionController per joint, a PID on effort closed in ROS. On the real rig the EPOS4
+# already closes the current and position loops (gains in lle_description/config/
+# lle_hardware.yaml), so the ROS 2 controllers send joint positions:
+#   position_controller    one Float64MultiArray [j_hip_r, j_knee_r, j_hip_l, j_knee_l] (rad)
+#                          on /position_controller/commands, used by lle_control's walkers
+#   trajectory_controller  joint_trajectory_controller (FollowJointTrajectory action + topic)
+#   effort_controller      joint torques (Nm), EPOS4 Current Mode (CST); for identification
+# Only one of them can own the joints at a time; the bringup launch starts the one selected
+# with controller:=... and loads the others inactive.
+controller_manager:
+  ros__parameters:
+    # The EPOS Command Library talks to each EPOS4 over USB with blocking transfers
+    # (~1 ms each, 3-4 per joint and cycle), so 50 Hz is a safe rate for 4 drives.
+    update_rate: 50  # Hz
+
+    joint_state_broadcaster:
+      type: joint_state_broadcaster/JointStateBroadcaster
+
+    position_controller:
+      type: position_controllers/JointGroupPositionController
+
+    trajectory_controller:
+      type: joint_trajectory_controller/JointTrajectoryController
+
+    effort_controller:
+      type: effort_controllers/JointGroupEffortController
+
+joint_state_broadcaster:
+  ros__parameters:
+    joints: [j_hip_r, j_knee_r, j_hip_l, j_knee_l]
+    interfaces: [position, velocity, effort]
+
+position_controller:
+  ros__parameters:
+    joints: [j_hip_r, j_knee_r, j_hip_l, j_knee_l]
+
+trajectory_controller:
+  ros__parameters:
+    joints: [j_hip_r, j_knee_r, j_hip_l, j_knee_l]
+    command_interfaces: [position]
+    state_interfaces: [position, velocity]
+    allow_partial_joints_goal: true
+    allow_nonzero_velocity_at_trajectory_end: true
+    interpolation_method: splines
+    state_publish_rate: 50.0
+    action_monitor_rate: 20.0
+    constraints:
+      stopped_velocity_tolerance: 0.05
+      goal_time: 0.5
+      j_hip_r:  {trajectory: 0.2, goal: 0.05}
+      j_knee_r: {trajectory: 0.2, goal: 0.05}
+      j_hip_l:  {trajectory: 0.2, goal: 0.05}
+      j_knee_l: {trajectory: 0.2, goal: 0.05}
+
+effort_controller:
+  ros__parameters:
+    joints: [j_hip_r, j_knee_r, j_hip_l, j_knee_l]

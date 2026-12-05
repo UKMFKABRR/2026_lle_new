@@ -1,0 +1,102 @@
+<?xml version="1.0"?>
+<!--
+  ros2_control description of the LLE.
+
+  hardware:=epos4   lle_hardware/Epos4SystemHardware talking to 4 x EPOS4 through the
+                    maxon EPOS Command Library (libEposCmd.so), parameters from hardware_config
+  hardware:=mock    same plugin with mock=true: no library and no USB, a simulated EC 90 flat
+                    axis per joint. Use it to test controllers and launch files without the rig.
+  hardware:=gazebo  gz_ros2_control/GazeboSimSystem for Gazebo Fortress
+
+  Every joint exports a position and an effort command interface (only one is claimed at a
+  time) and position, velocity and effort state interfaces.
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <xacro:macro name="lle_ros2_control" params="hardware hardware_config controllers_file">
+    <xacro:property name="cfg" value="${xacro.load_yaml(hardware_config)}"/>
+    <xacro:property name="hw" value="${cfg['hardware']}"/>
+    <xacro:property name="motor" value="${cfg['motor']}"/>
+    <xacro:property name="joints" value="${cfg['joints']}"/>
+
+    <xacro:macro name="lle_hw_joint" params="name">
+      <xacro:property name="j" value="${joints[name]}"/>
+      <joint name="${name}">
+        <command_interface name="position">
+          <param name="min">${j['min_position']}</param>
+          <param name="max">${j['max_position']}</param>
+        </command_interface>
+        <command_interface name="effort">
+          <param name="min">-${j['max_effort']}</param>
+          <param name="max">${j['max_effort']}</param>
+        </command_interface>
+        <state_interface name="position">
+          <param name="initial_value">0.0</param>
+        </state_interface>
+        <state_interface name="velocity"/>
+        <state_interface name="effort"/>
+        <xacro:if value="${hardware != 'gazebo'}">
+          <param name="port_name">${j['port_name']}</param>
+          <param name="node_id">${j['node_id']}</param>
+          <param name="direction">${j['direction']}</param>
+          <param name="position_offset">${j['position_offset']}</param>
+          <param name="max_velocity">${j['max_velocity']}</param>
+          <!-- EC 90 flat + drive train, per joint so a different motor can be mixed in -->
+          <param name="gear_ratio">${j.get('gear_ratio', motor['gear_ratio'])}</param>
+          <param name="encoder_counts_per_rev">${j.get('encoder_counts_per_rev', motor['encoder_counts_per_rev'])}</param>
+          <param name="torque_constant">${motor['torque_constant']}</param>
+          <param name="gear_efficiency">${motor['gear_efficiency']}</param>
+          <param name="rotor_inertia">${motor['rotor_inertia']}</param>
+          <param name="nominal_current_ma">${motor['nominal_current_ma']}</param>
+          <param name="max_output_current_ma">${motor['max_output_current_ma']}</param>
+          <param name="thermal_time_constant_winding">${motor['thermal_time_constant_winding']}</param>
+          <param name="pole_pairs">${motor['pole_pairs']}</param>
+          <param name="terminal_resistance">${motor['terminal_resistance']}</param>
+          <param name="terminal_inductance">${motor['terminal_inductance']}</param>
+          <param name="current_p_gain">${motor['current_p_gain']}</param>
+          <param name="current_i_gain">${motor['current_i_gain']}</param>
+          <param name="position_p_gain">${motor['position_p_gain']}</param>
+          <param name="position_i_gain">${motor['position_i_gain']}</param>
+          <param name="position_d_gain">${motor['position_d_gain']}</param>
+          <param name="position_ff_velocity_gain">${motor['position_ff_velocity_gain']}</param>
+          <param name="position_ff_acceleration_gain">${motor['position_ff_acceleration_gain']}</param>
+          <param name="profile_velocity_rpm">${motor['profile_velocity_rpm']}</param>
+          <param name="profile_acceleration_rpm_s">${motor['profile_acceleration_rpm_s']}</param>
+        </xacro:if>
+      </joint>
+    </xacro:macro>
+
+    <ros2_control name="LLESystem" type="system">
+      <hardware>
+        <xacro:if value="${hardware == 'gazebo'}">
+          <plugin>gz_ros2_control/GazeboSimSystem</plugin>
+        </xacro:if>
+        <xacro:unless value="${hardware == 'gazebo'}">
+          <plugin>lle_hardware/Epos4SystemHardware</plugin>
+          <param name="mock">${'true' if hardware == 'mock' else 'false'}</param>
+          <param name="library_path">${hw['library_path']}</param>
+          <param name="device_name">${hw['device_name']}</param>
+          <param name="protocol_stack_name">${hw['protocol_stack_name']}</param>
+          <param name="interface_name">${hw['interface_name']}</param>
+          <param name="baudrate">${hw['baudrate']}</param>
+          <param name="timeout_ms">${hw['timeout_ms']}</param>
+          <param name="position_mode">${hw['position_mode']}</param>
+          <param name="configure_motor">${'true' if hw['configure_motor'] else 'false'}</param>
+          <param name="read_current">${'true' if hw['read_current'] else 'false'}</param>
+        </xacro:unless>
+      </hardware>
+      <xacro:lle_hw_joint name="j_hip_r"/>
+      <xacro:lle_hw_joint name="j_knee_r"/>
+      <xacro:lle_hw_joint name="j_hip_l"/>
+      <xacro:lle_hw_joint name="j_knee_l"/>
+    </ros2_control>
+
+    <xacro:if value="${hardware == 'gazebo'}">
+      <gazebo>
+        <plugin filename="gz_ros2_control-system" name="gz_ros2_control::GazeboSimROS2ControlPlugin">
+          <parameters>${controllers_file}</parameters>
+        </plugin>
+      </gazebo>
+    </xacro:if>
+  </xacro:macro>
+</robot>

@@ -1,0 +1,110 @@
+# Hardware parameters for the LLE: 4 x maxon EC 90 flat (24 V) + 4 x maxon EPOS4.
+#
+# Read by urdf/lle.ros2_control.xacro (ros2_control plugin lle_hardware/Epos4SystemHardware).
+# The per-joint Python driver (lle_driver) reads lle_bringup/config/lle_driver_params.yaml,
+# which uses the same port/node mapping.
+#
+# Values marked "VERIFY ON RIG" could not be checked without the hardware.
+
+hardware:
+  # EPOS Command Library for Linux. install.sh of the library copies it to
+  # /opt/EposCmdLib_6.8.1.0 and links /usr/lib/libEposCmd.so. A bare file name is looked up
+  # through the normal library search path; a list of fallbacks is tried as well.
+  library_path: /opt/EposCmdLib_6.8.1.0/lib/x86_64/libEposCmd.so.6.8.1.0
+  device_name: EPOS4
+  protocol_stack_name: MAXON SERIAL V2
+  interface_name: USB
+  baudrate: 1000000
+  timeout_ms: 500
+  # How a position command is sent to the EPOS4:
+  #   ppm  Profile Position Mode, VCS_MoveToPosition(immediately) every cycle, limited by the
+  #        profile velocity/acceleration below. Same mode the ROS 1 driver used and tuned.
+  #   csp  Position Mode (the library maps it to Cyclic Synchronous Position on EPOS4),
+  #        VCS_SetPositionMust every cycle. Tighter tracking, no profile smoothing.
+  # An effort command always uses Current Mode (mapped to CST): VCS_SetCurrentMustEx.
+  position_mode: ppm
+  # Write the motor data and controller gains below to the EPOS4 on activation (as the ROS 1
+  # driver did). Set false if the drives were configured and saved with EPOS Studio.
+  configure_motor: true
+  # Read the actual current every cycle (one extra USB transfer per joint and cycle).
+  read_current: true
+
+# maxon EC 90 flat, 24 V, 220 W (order no. 607942/607946), the values Karrar's ROS 1 driver
+# and MATLAB model (model_motor.m) used; they match the maxon catalogue for that winding.
+motor:
+  torque_constant: 0.0712             # Nm/A          (datasheet 71.2 mNm/A)
+  terminal_resistance: 0.216          # Ohm, phase-phase (datasheet 0.213, ROS 1 driver 0.216)
+  terminal_inductance: 0.000232       # H, phase-phase (datasheet 0.232 mH)
+  pole_pairs: 11
+  thermal_time_constant_winding: 27.7 # s
+  rotor_inertia: 2.875e-4             # kg m^2        (datasheet 2875 g cm^2)
+  # Current limits written to the EPOS4. The datasheet nominal (max. continuous) current of
+  # this winding is 9.5 A; the ROS 1 driver limited it to 5 A, which is kept here.
+  nominal_current_ma: 5000
+  max_output_current_ma: 15000
+  # Encoder: 512 counts per turn, quadrature -> 2048 increments per motor revolution
+  # (same as the ROS 1 driver). VERIFY ON RIG if a different encoder is fitted.
+  encoder_counts_per_rev: 2048
+  # Motor revolutions per joint revolution. The ROS 1 driver used no reduction (1.0).
+  # VERIFY ON RIG: set the real gearbox ratio here, it scales position, velocity and torque.
+  gear_ratio: 1.0
+  gear_efficiency: 1.0
+  # EPOS4 current controller (PI), from the ROS 1 driver / Simulink tuning (tune_gains.m)
+  current_p_gain: 0.4277              # V/A
+  current_i_gain: 824.005             # V/(A s)
+  # EPOS4 position controller (PID + feed forward), same source
+  position_p_gain: 8.946315           # A/rad
+  position_i_gain: 20.472968          # A/(rad s)
+  position_d_gain: 0.325781           # A s/rad
+  position_ff_velocity_gain: 0.0019820     # A s/rad
+  position_ff_acceleration_gain: 0.004037  # A s^2/rad
+  # Profile Position Mode limits (motor side), from the ROS 1 driver
+  profile_velocity_rpm: 1000
+  profile_acceleration_rpm_s: 10000
+
+# Joint -> EPOS4 mapping from the ROS 1 lle_joints.launch.
+# port_name: USB0..USB3 are numbered by the EPOS library in USB enumeration order, so check
+#   which drive is which after every re-plug (VERIFY ON RIG).
+# direction: +1 or -1 so that positive joint angles match the URDF (VERIFY ON RIG).
+# position_offset: joint angle (rad) at encoder zero, i.e. where the drive was powered on.
+# min/max_position: software limits applied by the hardware interface (rad, VERIFY ON RIG for
+#   the wearer). Knee flexion is negative, as in the ROS 1 test scripts.
+# max_velocity: commanded joint speed limit (rad/s) applied by the hardware interface.
+# max_effort: joint torque limit (Nm) for effort commands.
+joints:
+  j_hip_r:
+    port_name: USB1
+    node_id: 2
+    direction: 1
+    position_offset: 0.0
+    min_position: -0.6
+    max_position: 1.3
+    max_velocity: 1.0
+    max_effort: 10.0
+  j_knee_r:
+    port_name: USB0
+    node_id: 1
+    direction: 1
+    position_offset: 0.0
+    min_position: -1.6
+    max_position: 0.1
+    max_velocity: 1.0
+    max_effort: 10.0
+  j_hip_l:
+    port_name: USB2
+    node_id: 3
+    direction: 1
+    position_offset: 0.0
+    min_position: -0.6
+    max_position: 1.3
+    max_velocity: 1.0
+    max_effort: 10.0
+  j_knee_l:
+    port_name: USB3
+    node_id: 4
+    direction: 1
+    position_offset: 0.0
+    min_position: -1.6
+    max_position: 0.1
+    max_velocity: 1.0
+    max_effort: 10.0

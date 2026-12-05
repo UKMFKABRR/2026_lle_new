@@ -1,0 +1,10 @@
+<library path="lle_hardware">
+  <class name="lle_hardware/Epos4SystemHardware"
+         type="lle_hardware::Epos4SystemHardware"
+         base_class_type="hardware_interface::SystemInterface">
+    <description>
+      ros2_control system for the LLE: one maxon EPOS4 (EC 90 flat motor) per joint through the
+      maxon EPOS Command Library, with a built-in mock mode.
+    </description>
+  </class>
+</library>

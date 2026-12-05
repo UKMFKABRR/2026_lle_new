@@ -1,0 +1,139 @@
+<?xml version="1.0"?>
+<!--
+  UKM lower limb exoskeleton (LLE), ROS 2 Humble.
+
+  Geometry, masses and inertias are unchanged from the ROS 1 lle_description.urdf
+  (SolidWorks to URDF exporter). Four actuated sagittal joints (hip and knee per leg),
+  each driven by a maxon EC 90 flat motor and an EPOS4 controller. The ankles are fixed.
+
+  xacro arguments:
+    hardware          mock | epos4 | gazebo    which ros2_control hardware plugin to load
+    hardware_config   YAML file with the EPOS4/EC 90 flat parameters (epos4 and mock only)
+    controllers_file  ros2_control controller YAML (gazebo only, passed to the gz plugin)
+-->
+<robot name="lle" xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <xacro:arg name="hardware" default="mock"/>
+  <xacro:arg name="hardware_config" default="$(find lle_description)/config/lle_hardware.yaml"/>
+  <xacro:arg name="controllers_file" default=""/>
+
+  <material name="gray">
+    <color rgba="0.75294 0.75294 0.75294 1"/>
+  </material>
+
+  <!-- A link with the exported inertia and its STL mesh used for both visual and collision -->
+  <xacro:macro name="lle_link" params="name mass *com *inertia">
+    <link name="${name}">
+      <inertial>
+        <xacro:insert_block name="com"/>
+        <mass value="${mass}"/>
+        <xacro:insert_block name="inertia"/>
+      </inertial>
+      <visual>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <geometry>
+          <mesh filename="package://lle_description/meshes/${name}.STL"/>
+        </geometry>
+        <material name="gray"/>
+      </visual>
+      <collision>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <geometry>
+          <mesh filename="package://lle_description/meshes/${name}.STL"/>
+        </geometry>
+      </collision>
+    </link>
+  </xacro:macro>
+
+  <!-- Actuated sagittal joint (about +y of the joint frame) -->
+  <xacro:macro name="lle_joint" params="name parent child xyz rpy">
+    <joint name="${name}" type="revolute">
+      <origin xyz="${xyz}" rpy="${rpy}"/>
+      <axis xyz="0 1 0"/>
+      <dynamics damping="1.4113e-04" friction="0.0"/>
+      <limit effort="10" velocity="0.5" lower="-2.5" upper="2.5"/>
+      <parent link="${parent}"/>
+      <child link="${child}"/>
+    </joint>
+  </xacro:macro>
+
+  <!-- The exoskeleton frame is fixed to the test rig -->
+  <link name="world"/>
+  <joint name="waist" type="fixed">
+    <parent link="world"/>
+    <child link="base_link"/>
+  </joint>
+
+  <xacro:lle_link name="base_link" mass="0.5570">
+    <origin xyz="1.2931e-01 -2.5837e-01 1.7915e-01" rpy="0 0 0"/>
+    <inertia ixx="8.6867e-04" iyy="1.3128e-03" izz="1.0908e-03" iyz="-2.4865e-19" ixz="1.783e-10" ixy="-1.5449e-11"/>
+  </xacro:lle_link>
+
+  <xacro:lle_link name="right_thigh" mass="0.42581">
+    <origin xyz="1.1065e-08 1.46740e-02 -2.8439e-01" rpy="0 0 0"/>
+    <inertia ixx="2.2149e-03" iyy="2.3356e-03" izz="1.3614e-04" iyz="1.2736e-05" ixz="2.9254e-11" ixy="7.7243e-12"/>
+  </xacro:lle_link>
+
+  <xacro:lle_link name="right_shank" mass="0.26742527">
+    <origin xyz="-8.049117e-16 1.01560e-02 -1.866983e-01" rpy="0 0 0"/>
+    <inertia ixx="1.5445e-03" iyy="1.5938e-03" izz="5.72195e-05" iyz="8.0771e-06" ixz="1.6735e-18" ixy="-5.099686e-19"/>
+  </xacro:lle_link>
+
+  <xacro:lle_link name="right_foot" mass="0.0785817">
+    <origin xyz="4.85577e-02 3.36202e-02 4.35109e-02" rpy="0 0 0"/>
+    <inertia ixx="7.98128e-05" iyy="2.837161e-04" izz="2.071312e-04" iyz="6.11204e-08" ixz="1.907121e-07" ixy="-1.4616e-06"/>
+  </xacro:lle_link>
+
+  <xacro:lle_link name="left_thigh" mass="0.42581">
+    <origin xyz="-1.1065e-08 -0.014674 -0.28439" rpy="0 0 0"/>
+    <inertia ixx="2.2149e-03" iyy="2.3356e-03" izz="1.361400e-04" iyz="-1.2736e-05" ixz="-2.9254e-11" ixy="7.7243e-12"/>
+  </xacro:lle_link>
+
+  <xacro:lle_link name="left_shank" mass="0.26742527">
+    <origin xyz="8.8818E-16 -1.01560e-02 -1.8670e-01" rpy="0 0 0"/>
+    <inertia ixx="1.5445e-03" iyy="1.5938e-03" izz="5.72195e-05" iyz="-8.0771e-06" ixz="-5.5565e-19" ixy="-1.147E-19"/>
+  </xacro:lle_link>
+
+  <xacro:lle_link name="left_foot" mass="0.0785817">
+    <origin xyz="-4.8558e-02 -3.3620e-02 -4.3511e-02" rpy="0 0 0"/>
+    <inertia ixx="7.9813e-05" iyy="2.8372e-04" izz="2.0713e-04" iyz="6.112e-08" ixz="1.9071e-07" ixy="-1.4616e-06"/>
+  </xacro:lle_link>
+
+  <xacro:lle_joint name="j_hip_r" parent="base_link" child="right_thigh" xyz="-0.010693 -0.28746 0.10063" rpy="0 0 1.5708"/>
+  <xacro:lle_joint name="j_knee_r" parent="right_thigh" child="right_shank" xyz="0 0 -0.44654" rpy="0 0 0"/>
+  <joint name="j_ankle_r" type="fixed">
+    <origin xyz="0 0 -0.365" rpy="-1.5708 0 -3.1416"/>
+    <parent link="right_shank"/>
+    <child link="right_foot"/>
+  </joint>
+
+  <xacro:lle_joint name="j_hip_l" parent="base_link" child="left_thigh" xyz="0.26931 -0.28746 0.10063" rpy="0 0 1.5708"/>
+  <xacro:lle_joint name="j_knee_l" parent="left_thigh" child="left_shank" xyz="0 0 -0.44654" rpy="0 0 0"/>
+  <joint name="j_ankle_l" type="fixed">
+    <origin xyz="0 0 -0.365" rpy="1.5708 0 0"/>
+    <parent link="left_shank"/>
+    <child link="left_foot"/>
+  </joint>
+
+  <!-- Gazebo surface parameters carried over from ROS 1 -->
+  <xacro:macro name="lle_gz_surface" params="link">
+    <gazebo reference="${link}">
+      <kp>6e6</kp>
+      <kd>1e7</kd>
+      <mu1>0.9</mu1>
+      <mu2>0.9</mu2>
+    </gazebo>
+  </xacro:macro>
+  <xacro:lle_gz_surface link="base_link"/>
+  <xacro:lle_gz_surface link="right_thigh"/>
+  <xacro:lle_gz_surface link="right_shank"/>
+  <xacro:lle_gz_surface link="right_foot"/>
+  <xacro:lle_gz_surface link="left_thigh"/>
+  <xacro:lle_gz_surface link="left_shank"/>
+  <xacro:lle_gz_surface link="left_foot"/>
+
+  <xacro:include filename="$(find lle_description)/urdf/lle.ros2_control.xacro"/>
+  <xacro:lle_ros2_control hardware="$(arg hardware)"
+                          hardware_config="$(arg hardware_config)"
+                          controllers_file="$(arg controllers_file)"/>
+</robot>
