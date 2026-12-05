@@ -1,0 +1,25 @@
+name: build-and-test
+on: [push, pull_request]
+jobs:
+  humble:
+    runs-on: ubuntu-22.04
+    container: ros:humble
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: src/2026_lle_new
+      - name: Install dependencies
+        run: |
+          apt-get update
+          rosdep update
+          rosdep install --from-paths src -y --ignore-src \
+            --skip-keys "ros_gz_sim ros_gz_bridge gz_ros2_control rviz2 rqt_gui rqt_plot joint_state_publisher_gui"
+      - name: Build
+        shell: bash
+        run: source /opt/ros/humble/setup.bash && colcon build --symlink-install
+      - name: Test
+        shell: bash
+        run: |
+          source /opt/ros/humble/setup.bash
+          colcon test --event-handlers console_direct+
+          colcon test-result --verbose

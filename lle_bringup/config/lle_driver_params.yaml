@@ -1,0 +1,42 @@
+# Parameters of the per-joint EPOS4 driver nodes (lle_driver motor_ros_wrapper),
+# ROS 2 version of the ROS 1 lle_driver_params.yaml / lle_joints.launch.
+# Namespaces as in ROS 1: right_knee, right_hip, left_hip, left_knee (URDF j_knee_r, ...).
+/**:
+  ros__parameters:
+    device_name: EPOS4
+    protocol_stack_name: MAXON SERIAL V2
+    interface_name: USB
+    library_path: /opt/EposCmdLib_6.8.1.0/lib/x86_64/libEposCmd.so.6.8.1.0
+    baudrate: 1000000
+    timeout: 500
+    publish_rate: 20.0
+    encoder_counts_per_rev: 2048  # 512 CPT x 4
+    gear_ratio: 100.0             # harmonic drive, VERIFY ON RIG (ROS 1 used none)
+    configure_motor: true         # write EC 90 flat data and gains on start-up
+    # EPOS4 FPID gains: identified_unloaded | identified_loaded | baseline (ROS 1 values),
+    # see gain_sets in lle_description/config/lle_hardware.yaml
+    gain_set: identified_unloaded
+
+/right_knee/epos_driver:
+  ros__parameters:
+    joint_type: knee
+    port_name: USB0
+    node_id: 1
+
+/right_hip/epos_driver:
+  ros__parameters:
+    joint_type: hip
+    port_name: USB1
+    node_id: 2
+
+/left_hip/epos_driver:
+  ros__parameters:
+    joint_type: hip
+    port_name: USB2
+    node_id: 3
+
+/left_knee/epos_driver:
+  ros__parameters:
+    joint_type: knee
+    port_name: USB3
+    node_id: 4

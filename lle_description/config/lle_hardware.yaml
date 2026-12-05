@@ -1,0 +1,145 @@
+# Hardware parameters for the LLE: 4 x maxon EC 90 flat (24 V) + 4 x maxon EPOS4.
+#
+# Read by urdf/lle.ros2_control.xacro (ros2_control plugin lle_hardware/Epos4SystemHardware).
+# The per-joint Python driver (lle_driver) reads lle_bringup/config/lle_driver_params.yaml,
+# which uses the same port/node mapping.
+#
+# Values marked "VERIFY ON RIG" could not be checked without the hardware.
+
+hardware:
+  # EPOS Command Library for Linux. install.sh of the library copies it to
+  # /opt/EposCmdLib_6.8.1.0 and links /usr/lib/libEposCmd.so. A bare file name is looked up
+  # through the normal library search path; a list of fallbacks is tried as well.
+  library_path: /opt/EposCmdLib_6.8.1.0/lib/x86_64/libEposCmd.so.6.8.1.0
+  device_name: EPOS4
+  protocol_stack_name: MAXON SERIAL V2
+  interface_name: USB
+  baudrate: 1000000
+  timeout_ms: 500
+  # How a position command is sent to the EPOS4:
+  #   ppm  Profile Position Mode, VCS_MoveToPosition(immediately) every cycle, limited by the
+  #        profile velocity/acceleration below. Same mode the ROS 1 driver used and tuned.
+  #   csp  Position Mode (the library maps it to Cyclic Synchronous Position on EPOS4),
+  #        VCS_SetPositionMust every cycle. Tighter tracking, no profile smoothing.
+  # An effort command always uses Current Mode (mapped to CST): VCS_SetCurrentMustEx.
+  position_mode: ppm
+  # Write the motor data and controller gains below to the EPOS4 on activation (as the ROS 1
+  # driver did). Set false if the drives were configured and saved with EPOS Studio.
+  configure_motor: true
+  # Read the actual current every cycle (one extra USB transfer per joint and cycle).
+  read_current: true
+  # EPOS4 position-loop (FPID) gain set written on configure, see gain_sets below:
+  #   identified_unloaded  identified J, B and re-tuned gains, exoskeleton without load (thesis)
+  #   identified_loaded    the same with the added load (+1.8 kg)
+  #   baseline             ROS 1 driver values, before parameter estimation
+  gain_set: identified_unloaded
+
+# maxon EC 90 flat, 24 V, 220 W (order no. 607942/607946), the values Karrar's ROS 1 driver
+# and MATLAB model (model_motor.m) used; they match the maxon catalogue for that winding.
+motor:
+  torque_constant: 0.0712             # Nm/A          (datasheet 71.2 mNm/A)
+  terminal_resistance: 0.216          # Ohm, phase-phase (datasheet 0.213, ROS 1 driver 0.216)
+  terminal_inductance: 0.000232       # H, phase-phase (datasheet 0.232 mH)
+  pole_pairs: 11
+  thermal_time_constant_winding: 27.7 # s
+  rotor_inertia: 2.875e-4             # kg m^2        (datasheet 2875 g cm^2)
+  # Current limits written to the EPOS4. The drives are EPOS4 50/5 (5 A continuous, 15 A
+  # peak), which is what limits these, not the motor (datasheet nominal current 9.5 A).
+  nominal_current_ma: 5000
+  max_output_current_ma: 15000
+  # Encoder: 512 counts per turn, quadrature -> 2048 increments per motor revolution
+  # (same as the ROS 1 driver). VERIFY ON RIG if a different encoder is fitted.
+  encoder_counts_per_rev: 2048
+  # Motor revolutions per joint revolution: harmonic drive (strain wave), 50:1 to 100:1 for
+  # full-support rehab. 100 is used until the exact ratio is confirmed: if the real gear is
+  # smaller, the joints move LESS than commanded (the safe direction), never more.
+  # VERIFY ON RIG. It scales position, velocity and torque (ROS 1 used no reduction).
+  # A harmonic drive is not backdrivable without power: a disabled drive leaves the joint
+  # where it is, and the wearer cannot move it by hand.
+  gear_ratio: 100.0
+  # Only scales the effort (torque) estimate; harmonic drives are typically 0.7-0.85.
+  gear_efficiency: 1.0
+  # EPOS4 current controller (PI), from the ROS 1 driver / Simulink tuning (tune_gains.m).
+  # The position controller (FPID) gains are per joint type, in gain_sets below.
+  current_p_gain: 0.4277              # V/A
+  current_i_gain: 824.005             # V/(A s)
+  # Profile Position Mode limits (motor side), from the ROS 1 driver.
+  # With 100:1: 1000 rpm = 1.05 rad/s and 10000 rpm/s = 10.5 rad/s^2 at the joint.
+  profile_velocity_rpm: 1000
+  profile_acceleration_rpm_s: 10000
+
+# EPOS4 position controller (feed-forward PID, "FPID") per joint type, from K. H. Al-Waeli,
+# "Optimization of ANN-FPID hybrid controller for enhanced performance of lower limb
+# exoskeleton" (PhD, UKM): rotor-side inertia J and viscous friction B identified with the
+# neural-based Taguchi-Monte Carlo method, PID gains re-tuned with the ANN (GD-SCG-LM) on the
+# EC 90 flat + EPOS4 50/5 rig. The feed-forward gains are derived as in model_motor.m:
+#   velocity FF = B / kt   [A s/rad]      acceleration FF = J / kt   [A s^2/rad]
+# Units: J [kg m^2], B [N m s/rad], P [A/rad], I [A/(rad s)], D [A s/rad], motor side.
+# (The thesis model filters the D term with N = 10 P / D; on the drive the EPOS4 firmware
+# applies its own derivative filter.)
+# VERIFY ON RIG: the gains were identified on the motor test rig; retune with the harmonic
+# drive and the leg attached before use with a wearer.
+gain_sets:
+  identified_unloaded:
+    hip:  {inertia: 3.6102e-4, viscous_friction: 3.6097e-3, p: 140.69, i: 8.5495, d: 3.4056}
+    knee: {inertia: 3.9690e-4, viscous_friction: 3.7675e-3, p: 127.64, i: 10.23, d: 0.66763}
+  identified_loaded:
+    hip:  {inertia: 2.0741e-4, viscous_friction: 4.4406e-3, p: 114.54, i: 5.5405, d: 1.0234}
+    knee: {inertia: 2.4986e-4, viscous_friction: 4.0575e-3, p: 124.52, i: 9.9012, d: 1.4048}
+  baseline:
+    # ROS 1 epos_driver/motor_driver.py: datasheet rotor inertia and friction
+    hip:  {inertia: 2.875e-4, viscous_friction: 1.41131e-4, p: 8.946315, i: 20.472968, d: 0.325781}
+    knee: {inertia: 2.875e-4, viscous_friction: 1.41131e-4, p: 8.946315, i: 20.472968, d: 0.325781}
+
+# Joint -> EPOS4 mapping from the ROS 1 lle_joints.launch.
+# port_name: USB0..USB3 are numbered by the EPOS library in USB enumeration order, so check
+#   which drive is which after every re-plug (VERIFY ON RIG).
+# direction: +1 or -1 so that positive joint angles match the URDF (VERIFY ON RIG).
+# position_offset: joint angle (rad) at encoder zero, i.e. where the drive was powered on.
+# min/max_position: software limits applied by the hardware interface (rad, VERIFY ON RIG for
+#   the wearer). Knee flexion is negative, as in the ROS 1 test scripts.
+# type: hip or knee, selects the gain set entry.
+# max_velocity: commanded joint speed limit (rad/s) applied by the hardware interface.
+# max_effort: joint torque limit (Nm) for effort commands (effort_controller only). In position
+#   mode the torque is limited by the EPOS4 output current: 15 A x 0.0712 Nm/A x 100 = ~107 Nm.
+joints:
+  j_hip_r:
+    type: hip
+    port_name: USB1
+    node_id: 2
+    direction: 1
+    position_offset: 0.0
+    min_position: -0.6
+    max_position: 1.3
+    max_velocity: 1.0
+    max_effort: 10.0
+  j_knee_r:
+    type: knee
+    port_name: USB0
+    node_id: 1
+    direction: 1
+    position_offset: 0.0
+    min_position: -1.6
+    max_position: 0.1
+    max_velocity: 1.0
+    max_effort: 10.0
+  j_hip_l:
+    type: hip
+    port_name: USB2
+    node_id: 3
+    direction: 1
+    position_offset: 0.0
+    min_position: -0.6
+    max_position: 1.3
+    max_velocity: 1.0
+    max_effort: 10.0
+  j_knee_l:
+    type: knee
+    port_name: USB3
+    node_id: 4
+    direction: 1
+    position_offset: 0.0
+    min_position: -1.6
+    max_position: 0.1
+    max_velocity: 1.0
+    max_effort: 10.0
